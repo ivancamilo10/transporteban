@@ -150,9 +150,13 @@ export async function PATCH(request: Request) {
   if (targetError) return NextResponse.json({ error: "No pudimos cargar esa cuenta." }, { status: 500 });
   if (!target) return NextResponse.json({ error: "La cuenta ya no existe." }, { status: 404 });
 
-  const phoneCheck = await phoneAlreadyInUse(authorization.adminClient, parsed.data.phone, target.id);
-  if (phoneCheck.error) {
-    return NextResponse.json({ error: phoneCheck.error }, { status: phoneCheck.error.startsWith("Ya existe") ? 409 : 503 });
+  const existingPhoneLogin = getPhoneLoginEmail(target.phone);
+  const requestedPhoneLogin = getPhoneLoginEmail(parsed.data.phone);
+  if (existingPhoneLogin !== requestedPhoneLogin) {
+    const phoneCheck = await phoneAlreadyInUse(authorization.adminClient, parsed.data.phone, target.id);
+    if (phoneCheck.error) {
+      return NextResponse.json({ error: phoneCheck.error }, { status: phoneCheck.error.startsWith("Ya existe") ? 409 : 503 });
+    }
   }
 
   if (target.role === "admin" && parsed.data.role !== "admin") {

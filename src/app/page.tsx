@@ -9,7 +9,7 @@ export default function HomePage() {
         <Link href="/" className="brand"><span className="brand-mark"><BusFront size={24} strokeWidth={2.2} /></span><span>Transporte Isabel López</span></Link>
         <nav className="top-links" aria-label="Acceso a tu cuenta">
           <Link className="button button-primary" href="/iniciar-sesion">Iniciar sesión</Link>
-          <Link className="button button-secondary" href="/registro">Crear cuenta</Link>
+          <Link className="button button-secondary top-create-account" href="/registro">Crear cuenta</Link>
         </nav>
       </header>
       <section className="hero md:grid-cols-2">

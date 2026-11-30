@@ -938,14 +938,12 @@ function SeatMap({
           const isChosen = number === selectedSeat;
           const isOwnHold = isChosen && status === "reservado_temporal";
           const occupied = status !== "libre" && !isOwnHold;
-          const row = number === 1 ? 1 : number <= 4 ? 2 : Math.ceil((number - 1) / 3) + 1;
-          const column = number === 1
-            ? 3
-            : number <= 4
-              ? number - 1
-              : capacity === 6
-                ? (number === 5 ? 1 : 3)
-                : ((number - 5) % 3) + 1;
+          const row = capacity === 6
+            ? number === 1 ? 1 : number <= 3 ? 2 : 3
+            : number === 1 ? 1 : number <= 4 ? 2 : Math.ceil((number - 1) / 3) + 1;
+          const column = capacity === 6
+            ? number === 1 ? 3 : number === 2 ? 1 : number === 3 ? 3 : number - 3
+            : number === 1 ? 3 : number <= 4 ? number - 1 : ((number - 5) % 3) + 1;
           return (
             <button
               aria-label={`Puesto ${number}, ${isChosen ? "seleccionado" : occupied ? "ocupado" : "libre"}`}

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ArrowLeft, BusFront, LoaderCircle, MessageCircle, Pencil, ShieldCheck, Trash2, UserRoundPlus, Users, X } from "lucide-react";
+import { ArrowLeft, BusFront, LoaderCircle, LogOut, MessageCircle, Pencil, ShieldCheck, Trash2, UserRoundPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/configured";
 
@@ -29,12 +30,14 @@ type UserValues = z.infer<typeof userSchema>;
 
 export function AdminDashboard({ adminId, adminName }: { adminId: string; adminName: string }) {
   const supabase = useMemo(() => isSupabaseConfigured() ? createClient() : null, []);
+  const router = useRouter();
   const [profiles, setProfiles] = useState<RegisteredProfile[]>([]);
   const [loading, setLoading] = useState(Boolean(supabase));
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [editValues, setEditValues] = useState<EditValues | null>(null);
   const [busyUserId, setBusyUserId] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
   const { register, handleSubmit, reset, formState: { errors } } = useForm<UserValues>({
@@ -162,6 +165,22 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
     }
   }
 
+  async function signOut() {
+    if (!supabase) {
+      setErrorMessage("No pudimos cerrar sesión porque falta la conexión con Supabase.");
+      return;
+    }
+    setSigningOut(true);
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setErrorMessage("No pudimos cerrar sesión. Inténtalo de nuevo.");
+      setSigningOut(false);
+      return;
+    }
+    router.replace("/iniciar-sesion");
+    router.refresh();
+  }
+
   const drivers = profiles.filter((profile) => profile.role === "driver");
   const passengers = profiles.filter((profile) => profile.role === "passenger");
   const admins = profiles.filter((profile) => profile.role === "admin");
@@ -171,7 +190,13 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
       <section className="my-trips-card">
         <header className="booking-header">
           <Link className="brand" href="/"><span className="brand-mark"><BusFront size={24} strokeWidth={2.2} /></span><span>Transporte Isabel López</span></Link>
-          <Link className="booking-profile" href="/"><ArrowLeft size={17} /> Inicio</Link>
+          <div className="driver-header-actions">
+            <Link className="booking-profile" href="/"><ArrowLeft size={17} /> Inicio</Link>
+            <button className="booking-profile" disabled={signingOut} onClick={() => void signOut()} type="button">
+              {signingOut ? <LoaderCircle className="spin" size={17} /> : <LogOut size={17} />}
+              {signingOut ? "Cerrando..." : "Cerrar sesión"}
+            </button>
+          </div>
         </header>
         <div className="booking-welcome">
           <p className="eyebrow">ADMINISTRACIÓN</p>

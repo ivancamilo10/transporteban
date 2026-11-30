@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, BusFront, Clock3, MapPin, ShieldCheck, Signpost, Sparkles } from "lucide-react";
+import { ArrowRight, BusFront, Clock3, MapPin, Route, ShieldCheck, Sparkles } from "lucide-react";
 
 export default function HomePage() {
   return (
@@ -29,9 +29,9 @@ export default function HomePage() {
         </div>
       </section>
       <section className="pillars" aria-label="Nuestros compromisos">
-        <div className="pillar"><span className="pillar-icon"><ShieldCheck size={24} /></span><div><strong>Viajes seguros</strong><span>Tu tranquilidad va primero.</span></div></div>
-        <div className="pillar"><span className="pillar-icon"><Clock3 size={24} /></span><div><strong>Puntualidad</strong><span>Salimos a la hora indicada.</span></div></div>
-        <div className="pillar"><span className="pillar-icon"><Signpost size={24} /></span><div><strong>Mayor conectividad</strong><span>Más cerca de tu destino.</span></div></div>
+        <div className="pillar"><span className="pillar-icon"><ShieldCheck size={24} strokeWidth={2.25} /></span><div><strong>Viajes seguros</strong><span>Tu tranquilidad va primero.</span></div></div>
+        <div className="pillar"><span className="pillar-icon"><Clock3 size={24} strokeWidth={2.25} /></span><div><strong>Puntualidad</strong><span>Salimos a la hora indicada.</span></div></div>
+        <div className="pillar"><span className="pillar-icon"><Route size={24} strokeWidth={2.25} /></span><div><strong>Mayor conectividad</strong><span>Más cerca de tu destino.</span></div></div>
       </section>
       <footer className="footer"><Sparkles size={14} /> Viaja con confianza · Ruta local de lunes a sábado · Paseos los fines de semana</footer>
     </main>

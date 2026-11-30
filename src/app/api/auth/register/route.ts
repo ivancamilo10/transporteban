@@ -8,7 +8,6 @@ export const runtime = "nodejs";
 const registerSchema = z.object({
   fullName: z.string().trim().min(3, "Escribe tu nombre completo.").max(100),
   phone: z.string().trim().min(7, "Escribe un teléfono válido.").max(20),
-  email: z.string().trim().email("Escribe un correo válido.").max(254),
   password: z.string().min(8, "Usa al menos 8 caracteres.").max(72, "La contraseña es demasiado larga."),
 });
 
@@ -51,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   const { data, error } = await adminClient.auth.admin.createUser({
-    email: parsed.data.email.toLowerCase(),
+    email: phoneLoginEmail,
     password: parsed.data.password,
     email_confirm: true,
     user_metadata: {
@@ -62,7 +61,7 @@ export async function POST(request: Request) {
 
   if (error) {
     if (/already registered|already been registered/i.test(error.message)) {
-      return NextResponse.json({ error: "Ya existe una cuenta con ese correo. Inicia sesión." }, { status: 409 });
+      return NextResponse.json({ error: "Ya existe una cuenta con ese número de teléfono. Inicia sesión." }, { status: 409 });
     }
     return NextResponse.json({ error: "No pudimos crear la cuenta. Revisa los datos e inténtalo otra vez." }, { status: 400 });
   }

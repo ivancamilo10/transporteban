@@ -7,20 +7,19 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/configured";
 import { Button } from "@/components/ui/button";
 
 const schemas = {
   login: z.object({
-    identifier: z.string().trim().min(1, "Escribe tu usuario o correo."),
+    phone: z.string().trim().min(7, "Escribe tu número de teléfono."),
     password: z.string().min(1, "Escribe tu contraseña."),
   }),
   register: z.object({
     fullName: z.string().min(3, "Escribe tu nombre completo."),
     phone: z.string().min(7, "Escribe un teléfono válido."),
-    email: z.string().email("Escribe un correo válido."),
     password: z.string().min(8, "Usa al menos 8 caracteres."),
   }),
   reset: z.object({
@@ -42,7 +41,7 @@ const labels: Record<AuthMode, { title: string; subtitle: string; action: string
   },
   register: {
     title: "Crea tu cuenta",
-    subtitle: "Regístrate como pasajero. El conductor asigna los accesos de administración.",
+    subtitle: "Regístrate como pasajero solo con tu teléfono y contraseña.",
     action: "Crear mi cuenta",
   },
   reset: {
@@ -61,6 +60,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schemas[mode]),
   });
@@ -84,11 +84,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? "No pudimos crear la cuenta.");
 
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: input.email.trim().toLowerCase(),
-          password: input.password,
+        const signInResponse = await fetch("/api/auth/phone-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: input.phone, password: input.password }),
         });
-        if (signInError) {
+        if (!signInResponse.ok) {
           setMessage({
             text: "La cuenta se creó, pero no pudimos iniciar la sesión automáticamente. Entra con tu teléfono y contraseña.",
             error: true,
@@ -99,22 +100,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         router.refresh();
       } else if (mode === "login") {
         const input = schemas.login.parse(values);
-        const identifier = input.identifier.trim();
-        if (identifier.includes("@")) {
-          const result = await supabase.auth.signInWithPassword({
-            email: identifier.toLowerCase(),
-            password: input.password,
-          });
-          if (result.error) throw result.error;
-        } else {
-          const response = await fetch("/api/auth/phone-login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone: identifier, password: input.password }),
-          });
-          const result = await response.json() as { error?: string };
-          if (!response.ok) throw new Error(result.error ?? "No pudimos iniciar sesión.");
-        }
+        const response = await fetch("/api/auth/phone-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: input.phone, password: input.password }),
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error ?? "No pudimos iniciar sesión.");
         router.replace("/inicio");
         router.refresh();
       } else if (mode === "reset") {
@@ -156,7 +148,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         <p className="eyebrow">TRANSPORTE ISABEL LÓPEZ</p>
         <h1 id="auth-title">{copy.title}</h1>
         <p className="auth-subtitle">{copy.subtitle}</p>
-        {mode === "register" && <p className="auth-subtitle">No tienes que verificar tu correo: al crear la cuenta entrarás automáticamente.</p>}
+        {mode === "register" && <p className="auth-subtitle">No necesitas correo ni verificación. Si olvidas tu contraseña, el administrador puede restablecerla.</p>}
         <form className="auth-form" onSubmit={handleSubmit(submit)}>
           {mode === "register" && (
             <>
@@ -168,18 +160,20 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
               </Field>
             </>
           )}
-          {mode === "login" ? (
-            <Field label="Teléfono o correo electrónico" error={"identifier" in errors ? errors.identifier?.message : undefined}>
-                <input type="text" autoComplete="username" placeholder="Tu número de teléfono" {...register("identifier")} />
-            </Field>
-          ) : (
-            <Field label="Correo electrónico" error={"email" in errors ? errors.email?.message : undefined}>
-              <input type="email" autoComplete="email" placeholder="tunombre@correo.com" {...register("email")} />
+          {mode === "login" && (
+            <Field label="Número de teléfono" error={"phone" in errors ? errors.phone?.message : undefined}>
+              <input type="tel" inputMode="tel" autoComplete="tel" placeholder="Ej. 300 123 4567" {...register("phone")} />
             </Field>
           )}
           {mode !== "reset" && (
             <Field label="Contraseña" error={"password" in errors ? errors.password?.message : undefined}>
-              <input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "login" ? "Tu contraseña" : "Mínimo 8 caracteres"} {...register("password")} />
+              <span className="password-input-wrap">
+                <input type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "login" ? "Tu contraseña" : "Mínimo 8 caracteres"} {...register("password")} />
+                <button aria-label={showPassword ? "Ocultar contraseña" : "Ver contraseña"} aria-pressed={showPassword} className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} type="button">
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  <span>{showPassword ? "Ocultar" : "Ver"}</span>
+                </button>
+              </span>
             </Field>
           )}
           {message && <p className={message.error ? "form-message error" : "form-message success"} role="status">{message.text}</p>}
@@ -188,7 +182,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             {busy ? "Un momento..." : copy.action}
           </Button>
         </form>
-        {mode === "login" && <Link className="text-link" href="/recuperar-contrasena">Olvidé mi contraseña</Link>}
+        {mode === "login" && <p className="auth-switch">¿Olvidaste tu contraseña? Pide al administrador que la restablezca.</p>}
         {mode === "login" && <p className="auth-switch">¿Aún no tienes cuenta? <Link href="/registro">Regístrate aquí</Link></p>}
         {mode === "register" && <p className="auth-switch">¿Ya tienes cuenta? <Link href="/iniciar-sesion">Inicia sesión</Link></p>}
       </section>
@@ -208,7 +202,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 
 function friendlyError(error: string) {
   if (/invalid login credentials/i.test(error)) return "El usuario o la contraseña no coinciden. Verifícalos e inténtalo de nuevo.";
-  if (/user already registered/i.test(error)) return "Ya existe una cuenta con ese correo. Prueba iniciar sesión.";
+  if (/user already registered/i.test(error)) return "Ya existe una cuenta con ese número de teléfono. Prueba iniciar sesión.";
   if (/email not confirmed/i.test(error)) return "Confirma tu correo desde el enlace que te enviamos antes de iniciar sesión.";
   if (/fetch|network/i.test(error)) return "No logramos conectarnos. Revisa tu internet e inténtalo de nuevo.";
   return "No pudimos completar la solicitud. Revisa los datos e inténtalo de nuevo.";

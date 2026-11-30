@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, ArrowUpDown, BusFront, CalendarDays, Check, Clock3, LoaderCircle, MapPin, RefreshCw, ShieldCheck, UserRound, Users } from "lucide-react";
+import { Armchair, ArrowLeft, ArrowRight, ArrowUpDown, BusFront, CalendarDays, Check, Clock3, LoaderCircle, MapPin, RefreshCw, ShieldCheck, UserRound, Users } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
@@ -939,7 +939,13 @@ function SeatMap({
           const isOwnHold = isChosen && status === "reservado_temporal";
           const occupied = status !== "libre" && !isOwnHold;
           const row = number === 1 ? 1 : number <= 4 ? 2 : Math.ceil((number - 1) / 3) + 1;
-          const column = number === 1 ? 3 : number <= 4 ? number - 1 : ((number - 5) % 3) + 1;
+          const column = number === 1
+            ? 3
+            : number <= 4
+              ? number - 1
+              : capacity === 6
+                ? (number === 5 ? 1 : 3)
+                : ((number - 5) % 3) + 1;
           return (
             <button
               aria-label={`Puesto ${number}, ${isChosen ? "seleccionado" : occupied ? "ocupado" : "libre"}`}
@@ -951,8 +957,11 @@ function SeatMap({
               style={{ gridRow: row, gridColumn: column }}
               type="button"
             >
-              <span>{number}</span>
-              {isOwnHold && <Check size={15} />}
+              <span className="seat-icon-wrap">
+                <Armchair size={24} strokeWidth={2} />
+                {isOwnHold && <Check className="seat-check" size={12} />}
+              </span>
+              <span className="seat-number">{number}</span>
             </button>
           );
         })}

@@ -37,7 +37,7 @@ create table public.vehicle (
   modelo text not null,
   color text not null,
   placa text,
-  capacidad_pasajeros integer not null default 7 check (capacidad_pasajeros between 1 and 30),
+  capacidad_pasajeros integer not null default 6 check (capacidad_pasajeros between 1 and 30),
   updated_at timestamptz not null default now()
 );
 
@@ -155,7 +155,7 @@ values (1, '3115485852', 'Viaja con confianza', 10, 720)
 on conflict (id) do nothing;
 
 insert into public.vehicle (id, marca, modelo, color, capacidad_pasajeros)
-values (1, 'Chevrolet', 'N400', 'Blanca', 7)
+values (1, 'Chevrolet', 'N400', 'Blanca', 6)
 on conflict (id) do nothing;
 
 insert into public.trip_templates (origen, destino, hora, dias_semana)

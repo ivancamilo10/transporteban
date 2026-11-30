@@ -14,5 +14,5 @@ export default async function AdminPage() {
     .maybeSingle();
 
   if (profile?.role !== "admin") redirect(profile?.role === "driver" ? "/conductor" : "/inicio");
-  return <AdminDashboard adminName={profile.full_name} />;
+  return <AdminDashboard adminId={user.id} adminName={profile.full_name} />;
 }

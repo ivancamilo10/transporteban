@@ -79,7 +79,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .auth-card h1 { color: var(--brand-dark); font-size: 32px; letter-spacing: -.04em; margin: 0; }
 .auth-subtitle { color: #657b99; line-height: 1.55; margin: 9px 0 24px; }
 .auth-form { display: grid; gap: 16px; }
-.field { display: grid; gap: 7px; color: #24436e; font-weight: 700; font-size: 15px; }
+.field { display: grid; min-width: 0; gap: 7px; color: #24436e; font-weight: 700; font-size: 15px; }
 .field input { width: 100%; height: 52px; border: 1px solid #d6e1f0; border-radius: 13px; padding: 0 14px; color: var(--brand-dark); background: #fff; font-size: 16px; }
 .field input::placeholder { color: #96a6bc; font-weight: 450; }
 .field-error { color: #b42318; font-size: 14px; font-weight: 600; }
@@ -126,8 +126,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .field select { min-height: 52px; width: 100%; padding: 0 13px; border: 1px solid #d6e1f0; border-radius: 13px; background: #fff; color: var(--brand-dark); font-size: 16px; }
 .swap-button { width: 44px; height: 44px; margin-bottom: 4px; display: grid; place-items: center; color: var(--brand); background: var(--brand-pale); border: 1px solid #d2e2f8; border-radius: 14px; box-shadow: 0 2px 0 #d5e4f7, 0 5px 12px #0b2e6f0c; cursor: pointer; }
 .swap-button:disabled { opacity: .45; cursor: not-allowed; }
-.date-field { min-width: 0; }
-.date-field input { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; color-scheme: light; }
+.date-field { width: 100%; min-width: 0; }
+.date-field input[type="date"] { display: block; width: 100%; min-width: 0; max-width: 100%; min-inline-size: 0; box-sizing: border-box; padding-inline: 12px; color-scheme: light; font-size: 16px; }
 .weekend-tour-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 20px 0 16px; padding: 15px; border: 1px solid #d6e5f8; border-radius: 17px; background: linear-gradient(120deg, #f3f8ff, #fff); }
 .weekend-tour-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--brand-pale); color: var(--brand); }
 .weekend-tour-copy { display: grid; gap: 4px; min-width: 0; }
@@ -239,7 +239,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 @media (max-width: 600px) {
   .booking-shell { padding: 0 0 var(--safe-bottom); }
-  .booking-card, .my-trips-card { min-height: 100dvh; padding: 16px 17px calc(28px + var(--safe-bottom)); border-radius: 0; border: 0; box-shadow: none; }
+  .booking-card, .my-trips-card { min-height: 100dvh; padding: 16px 17px calc(36px + var(--safe-bottom)); border-radius: 0; border: 0; box-shadow: none; }
   .booking-header, .booking-card, .my-trips-card, .booking-step, .route-fields, .date-field, .weekend-tour-card { min-width: 0; }
   .booking-header { min-height: 48px; gap: 8px; }
   .booking-header .brand { min-width: 0; gap: 7px; }
@@ -249,7 +249,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .driver-header-actions .booking-profile { min-height: 40px; padding: 0 7px; gap: 5px; font-size: 12px; }
   .booking-welcome { padding-top: 22px; }
   .route-fields { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); gap: 10px 8px; }
-  .field select, .date-field input { min-width: 0; max-width: 100%; }
+  .field select, .date-field input[type="date"] { width: 100%; min-width: 0; max-width: 100%; }
   .field select { padding-right: 8px; padding-left: 9px; font-size: 15px; }
   .booking-notice { flex-wrap: wrap; }
   .trip-option { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "time arrow" "route arrow" "availability price"; gap: 5px 8px; padding: 12px; }
@@ -329,7 +329,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .field-error { color: #b43127; font-size: 14px; font-weight: 600; }
 .admin-users-section { margin-top: 26px; }
 .admin-users-section h2 { margin-bottom: 14px; }
-.admin-user-card { display: flex; align-items: center; gap: 13px; padding: 14px; border: 1px solid #e5ecf4; border-radius: 16px; background: #fff; }
+.admin-user-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 13px; padding: 14px; border: 1px solid #e5ecf4; border-radius: 16px; background: #fff; }
+.admin-user-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.admin-user-actions .button-danger { min-height: 44px; padding: 0 13px; border: 1px solid #f0c7c3; border-radius: 12px; background: #fff5f4; color: #a22d25; font-weight: 750; }
+.admin-user-actions .button-danger:disabled { opacity: .6; cursor: not-allowed; }
+.admin-user-edit { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; padding: 14px; border: 1px solid #dce8f7; border-radius: 14px; background: #f7faff; }
+.admin-user-edit label { display: grid; min-width: 0; gap: 6px; color: var(--brand-dark); font-size: 14px; font-weight: 700; }
+.admin-user-edit input, .admin-user-edit select, .admin-driver-form select { width: 100%; min-width: 0; min-height: 46px; padding: 0 11px; border: 1px solid #d5e0ee; border-radius: 11px; background: #fff; color: #172f4e; font: inherit; font-size: 16px; }
+.admin-edit-hint { color: #7185a0; font-size: 12px; font-weight: 500; }
+.admin-user-edit-actions { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; }
+.admin-user-edit-actions .button { min-height: 44px; }
 .admin-user-avatar { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 50%; background: #eaf2ff; color: var(--brand); font-size: 19px; font-weight: 850; }
 .admin-user-info { min-width: 0; flex: 1; display: grid; gap: 5px; }
 .admin-user-info > strong { color: var(--brand-dark); }
@@ -350,7 +359,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .driver-pagination > div > * { flex: 1; }
   .admin-driver-form { grid-template-columns: 1fr; }
   .admin-driver-form button { grid-column: auto; }
-  .admin-user-card { align-items: flex-start; flex-wrap: wrap; }
+  .admin-user-card { grid-template-columns: 44px minmax(0, 1fr); align-items: flex-start; }
+  .admin-user-actions { grid-column: 2; width: 100%; }
+  .admin-user-actions .button { flex: 1; justify-content: center; }
+  .admin-user-edit { grid-template-columns: minmax(0, 1fr); }
+  .admin-user-edit-actions { grid-column: auto; }
   .admin-role { margin-left: 57px; }
 }
 
@@ -431,8 +444,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .driver-passenger-actions > * { min-width: 0; white-space: normal; text-align: center; }
   .weekend-tour-card { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 13px; }
   .weekend-tour-icon { width: 40px; height: 40px; }
-  .weekend-tour-actions { grid-column: 1 / -1; }
-  .weekend-tour-actions .button { flex: 1; }
+  .weekend-tour-copy span, .weekend-tour-copy small { overflow-wrap: anywhere; }
+  .weekend-tour-actions { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
+  .weekend-tour-actions .button { width: 100%; min-width: 0; min-height: 44px; padding: 6px; white-space: normal; }
+  .app-shell:has(.passenger-nav) { padding-bottom: calc(132px + var(--safe-bottom)); }
   .tutorial-card { padding: 25px 19px 17px; }
   .notification-card { flex-wrap: wrap; }
   .notification-read { margin-left: 51px; }

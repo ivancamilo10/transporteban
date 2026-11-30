@@ -736,18 +736,6 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                     })} />
                   </label>
                 </div>
-                <section className="weekend-tour-card" aria-labelledby="weekend-tour-title">
-                  <div className="weekend-tour-icon"><CalendarDays size={21} /></div>
-                  <div className="weekend-tour-copy">
-                    <strong id="weekend-tour-title">Paseos de fin de semana</strong>
-                    <span>Santa Marta · Cartagena · Santa Verónica</span>
-                    <small>Sábado 1:00 p. m. · Domingo 6:00 a. m.</small>
-                  </div>
-                  <div className="weekend-tour-actions">
-                    <button className="button button-secondary" onClick={() => chooseWeekendTour(6)} type="button">Ver sábado</button>
-                    <button className="button button-primary" onClick={() => chooseWeekendTour(7)} type="button">Ver domingo</button>
-                  </div>
-                </section>
                 <div className="schedule-heading">
                   <div><h3>Horarios disponibles</h3><span>{formatLongDate(travelDate)}</span></div>
                   <button className="icon-text-button" onClick={() => void loadTrips()} type="button" aria-label="Actualizar horarios"><RefreshCw size={17} /> Actualizar</button>
@@ -840,6 +828,18 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                     </Button>
                   </section>
                 )}
+                <section className="weekend-tour-card" aria-labelledby="weekend-tour-title">
+                  <div className="weekend-tour-icon"><CalendarDays size={21} /></div>
+                  <div className="weekend-tour-copy">
+                    <strong id="weekend-tour-title">Paseos de fin de semana</strong>
+                    <span>Santa Marta · Cartagena · Santa Verónica</span>
+                    <small>Sábado 1:00 p. m. · Domingo 6:00 a. m.</small>
+                  </div>
+                  <div className="weekend-tour-actions">
+                    <button className="button button-secondary" onClick={() => chooseWeekendTour(6)} type="button">Ver sábado</button>
+                    <button className="button button-primary" onClick={() => chooseWeekendTour(7)} type="button">Ver domingo</button>
+                  </div>
+                </section>
               </section>
             )}
 

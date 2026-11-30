@@ -50,7 +50,7 @@ where id = (
 );
 ```
 
-Desde `/admin`, el administrador crea la cuenta del conductor con nombre, teléfono y contraseña. El teléfono será su usuario de inicio de sesión. El registro público siempre crea pasajeros y no permite elevar roles. Si una contraseña se compartió públicamente, cámbiala antes de usarla.
+Desde `/admin`, el administrador puede crear cuentas de pasajero, conductor y administrador con nombre, teléfono y contraseña; también puede editar sus datos/rol y cambiar la contraseña, o eliminar la cuenta con sus reservas y datos asociados. La interfaz impide borrar la cuenta de la sesión actual o el último administrador. El teléfono es el usuario de inicio de sesión. El registro público siempre crea pasajeros y no permite elevar roles.
 
 En el inicio de sesión puedes ingresar tu número de teléfono (con o sin espacios, guiones o paréntesis) o correo electrónico. El servidor usa `SUPABASE_SERVICE_ROLE_KEY` para resolver el teléfono sin exponer correos de las cuentas. El registro público conserva un correo real para recuperar la contraseña, pero no envía confirmación y autentica inmediatamente después de crear la cuenta.
 

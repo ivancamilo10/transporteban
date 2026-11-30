@@ -41,23 +41,36 @@ export async function POST(request: Request) {
   if (lookupError) {
     return NextResponse.json({ error: "No pudimos validar el teléfono. Inténtalo más tarde." }, { status: 503 });
   }
-  if (matchingUsers?.length !== 1) {
+  if (!matchingUsers?.length || matchingUsers.length > 5) {
     return NextResponse.json({ error: invalidCredentialsMessage }, { status: 401 });
   }
 
-  const { data: authUser, error: authUserError } = await adminClient.auth.admin.getUserById(matchingUsers[0]);
-  if (authUserError || !authUser.user?.email) {
-    return NextResponse.json({ error: invalidCredentialsMessage }, { status: 401 });
+  const { data: profiles, error: profilesError } = await adminClient
+    .from("profiles")
+    .select("id,role")
+    .in("id", matchingUsers);
+  if (profilesError) {
+    return NextResponse.json({ error: "No pudimos validar el teléfono. Inténtalo más tarde." }, { status: 503 });
   }
 
+  const rolePriority: Record<string, number> = { admin: 0, driver: 1, passenger: 2 };
+  const orderedProfiles = (profiles ?? []).sort((left, right) => (
+    (rolePriority[left.role] ?? 3) - (rolePriority[right.role] ?? 3)
+  ));
   const supabase = await createClient();
-  const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: authUser.user.email,
-    password: parsed.data.password,
-  });
-  if (signInError) {
-    return NextResponse.json({ error: invalidCredentialsMessage }, { status: 401 });
+  for (const profile of orderedProfiles) {
+    const { data: authUser, error: authUserError } = await adminClient.auth.admin.getUserById(profile.id);
+    if (authUserError) {
+      return NextResponse.json({ error: "No pudimos validar la cuenta. Inténtalo más tarde." }, { status: 503 });
+    }
+    if (!authUser.user?.email) continue;
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: authUser.user.email,
+      password: parsed.data.password,
+    });
+    if (!signInError) return NextResponse.json({ message: "Sesión iniciada." });
   }
 
-  return NextResponse.json({ message: "Sesión iniciada." });
+  return NextResponse.json({ error: invalidCredentialsMessage }, { status: 401 });
 }

@@ -31,13 +31,14 @@ type UserValues = z.infer<typeof userSchema>;
 
 const maintenanceSchema = z.object({
   startsAt: z.string().min(1, "Indica cuándo empieza el mantenimiento."),
-  endsAt: z.string().min(1, "Indica cuándo termina el mantenimiento."),
+  durationMinutes: z.coerce.number().safe().int().min(1, "La duración debe ser de al menos un minuto."),
   reason: z.string().trim().max(200, "La descripción no puede superar 200 caracteres."),
 }).refine(
-  (values) => Number.isFinite(Date.parse(values.startsAt))
-    && Number.isFinite(Date.parse(values.endsAt))
-    && Date.parse(values.endsAt) > Date.parse(values.startsAt),
-  { message: "La fecha de finalización debe ser posterior al inicio.", path: ["endsAt"] },
+  (values) => {
+    const startsAt = Date.parse(values.startsAt);
+    return Number.isFinite(startsAt) && Number.isFinite(new Date(startsAt + values.durationMinutes * 60_000).getTime());
+  },
+  { message: "Indica una fecha y una duración válidas.", path: ["startsAt"] },
 );
 
 export function AdminDashboard({ adminId, adminName }: { adminId: string; adminName: string }) {
@@ -58,7 +59,7 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
   const [maintenanceError, setMaintenanceError] = useState("");
   const [maintenanceNotice, setMaintenanceNotice] = useState("");
   const [maintenanceFormError, setMaintenanceFormError] = useState("");
-  const [maintenanceValues, setMaintenanceValues] = useState({ startsAt: "", endsAt: "", reason: "" });
+  const [maintenanceValues, setMaintenanceValues] = useState({ startsAt: "", durationMinutes: "60", reason: "" });
   const { register, handleSubmit, reset, formState: { errors } } = useForm<UserValues>({
     resolver: zodResolver(userSchema),
     defaultValues: { fullName: "", phone: "", password: "", role: "driver" },
@@ -129,9 +130,10 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
 
     setSavingMaintenance(true);
     try {
+      const startsAt = toBogotaTimestamp(parsed.data.startsAt);
       const { error } = await supabase.from("vehicle_maintenance").insert({
-        starts_at: toBogotaTimestamp(parsed.data.startsAt),
-        ends_at: toBogotaTimestamp(parsed.data.endsAt),
+        starts_at: startsAt,
+        ends_at: new Date(Date.parse(startsAt) + parsed.data.durationMinutes * 60_000).toISOString(),
         reason: parsed.data.reason,
         created_by: adminId,
       });
@@ -142,7 +144,7 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
         return;
       }
       setMaintenanceNotice("Horario de mantenimiento guardado. Los pasajeros verán el aviso y no podrán apartar los viajes afectados.");
-      setMaintenanceValues({ startsAt: "", endsAt: "", reason: "" });
+      setMaintenanceValues({ startsAt: "", durationMinutes: "60", reason: "" });
       await loadMaintenance();
     } catch {
       setMaintenanceError("No pudimos guardar el mantenimiento. Revisa tu conexión e inténtalo de nuevo.");
@@ -320,7 +322,7 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
           {maintenanceError && <p className="form-message error" role="alert">{maintenanceError}</p>}
           <form className="maintenance-form" onSubmit={(event) => void scheduleMaintenance(event)}>
             <label>Desde<input required type="datetime-local" value={maintenanceValues.startsAt} onChange={(event) => setMaintenanceValues({ ...maintenanceValues, startsAt: event.target.value })} /></label>
-            <label>Hasta<input required type="datetime-local" value={maintenanceValues.endsAt} onChange={(event) => setMaintenanceValues({ ...maintenanceValues, endsAt: event.target.value })} /></label>
+            <label>Duración (minutos)<input required type="number" min="1" step="1" placeholder="60" value={maintenanceValues.durationMinutes} onChange={(event) => setMaintenanceValues({ ...maintenanceValues, durationMinutes: event.target.value })} /></label>
             <label className="maintenance-reason">Detalle (opcional)<input maxLength={200} placeholder="Ej. Revisión técnico-mecánica" value={maintenanceValues.reason} onChange={(event) => setMaintenanceValues({ ...maintenanceValues, reason: event.target.value })} /></label>
             <button className="button button-primary" disabled={savingMaintenance} type="submit">
               {savingMaintenance ? <><LoaderCircle className="spin" size={18} /> Guardando...</> : <><CalendarClock size={18} /> Programar mantenimiento</>}
@@ -336,6 +338,7 @@ export function AdminDashboard({ adminId, adminName }: { adminId: string; adminN
               <article className="maintenance-period" key={period.id}>
                 <div>
                   <strong><Wrench size={16} /> {formatMaintenancePeriod(period.starts_at, period.ends_at)}</strong>
+                  <span>Duración: {formatDuration(period.starts_at, period.ends_at)}</span>
                   {period.reason && <span>{period.reason}</span>}
                 </div>
                 <button className="button button-secondary" disabled={savingMaintenance} onClick={() => void removeMaintenance(period)} type="button">Quitar</button>
@@ -412,6 +415,15 @@ function formatMaintenancePeriod(startsAt: string, endsAt: string) {
     minute: "2-digit",
   }).format(new Date(value));
   return `${format(startsAt)} – ${format(endsAt)}`;
+}
+
+function formatDuration(startsAt: string, endsAt: string) {
+  const totalMinutes = Math.round((Date.parse(endsAt) - Date.parse(startsAt)) / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours && minutes) return `${hours} h ${minutes} min`;
+  if (hours) return `${hours} h`;
+  return `${minutes} min`;
 }
 
 function toBogotaTimestamp(value: string) {

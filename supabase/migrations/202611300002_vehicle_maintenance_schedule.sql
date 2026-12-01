@@ -36,13 +36,13 @@ begin
     perform pg_advisory_xact_lock(20261130, 1);
 
     if exists (
-        select 1
-        from public.trips trip
-        join public.vehicle_maintenance maintenance
-          on trip.fecha_salida >= maintenance.starts_at
-          and trip.fecha_salida < maintenance.ends_at
-        where trip.id = new.trip_id
-      ) then
+      select 1
+      from public.trips trip
+      join public.vehicle_maintenance maintenance
+        on trip.fecha_salida >= maintenance.starts_at
+        and trip.fecha_salida < maintenance.ends_at
+      where trip.id = new.trip_id
+    ) then
       raise exception using message = 'La van está en mantenimiento durante este horario.';
     end if;
   end if;

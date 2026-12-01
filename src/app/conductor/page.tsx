@@ -16,5 +16,5 @@ export default async function DriverHomePage() {
   if (profile?.role === "admin") redirect("/admin");
   if (profile?.role !== "driver") redirect("/inicio");
 
-  return <DriverDashboard driverName={profile.full_name} />;
+  return <DriverDashboard driverId={user.id} driverName={profile.full_name} />;
 }

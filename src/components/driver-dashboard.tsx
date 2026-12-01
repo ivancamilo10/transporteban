@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, BusFront, CalendarDays, Check, Clock3, LoaderCircle, LogOut, MapPin, MessageCircle, Users } from "lucide-react";
+import { AlertCircle, ArrowLeft, BusFront, CalendarDays, Check, Clock3, Coffee, LoaderCircle, LogOut, MapPin, MessageCircle, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/configured";
 import { useRouter } from "next/navigation";
@@ -25,10 +25,11 @@ type Booking = {
 };
 
 type Passenger = { id: string; full_name: string; phone: string };
+type LunchBreak = { id: string; starts_at: string; ends_at: string };
 type DriverTrip = Trip & { bookings: Array<Booking & { passenger: Passenger | null }> };
 const tripsPerPage = 25;
 
-export function DriverDashboard({ driverName }: { driverName: string }) {
+export function DriverDashboard({ driverId, driverName }: { driverId: string; driverName: string }) {
   const supabase = useMemo(() => isSupabaseConfigured() ? createClient() : null, []);
   const router = useRouter();
   const [trips, setTrips] = useState<DriverTrip[]>([]);
@@ -43,6 +44,13 @@ export function DriverDashboard({ driverName }: { driverName: string }) {
   const [notice, setNotice] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const requestId = useRef(0);
+  const [lunchBreaks, setLunchBreaks] = useState<LunchBreak[]>([]);
+  const [lunchLoading, setLunchLoading] = useState(Boolean(supabase));
+  const [savingLunch, setSavingLunch] = useState(false);
+  const [lunchError, setLunchError] = useState("");
+  const [lunchNotice, setLunchNotice] = useState("");
+  const [lunchFormError, setLunchFormError] = useState("");
+  const [lunchValues, setLunchValues] = useState({ startsAt: "", endsAt: "" });
 
   const loadTrips = useCallback(async () => {
     if (!supabase) return;
@@ -123,9 +131,28 @@ export function DriverDashboard({ driverName }: { driverName: string }) {
     setLoading(false);
   }, [page, supabase]);
 
+  const loadLunchBreaks = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("driver_lunch_breaks")
+      .select("id,starts_at,ends_at")
+      .gte("ends_at", new Date().toISOString())
+      .order("starts_at", { ascending: true });
+    if (error) {
+      setLunchError("No pudimos cargar los horarios de almuerzo.");
+    } else {
+      setLunchBreaks((data ?? []) as LunchBreak[]);
+      setLunchError("");
+    }
+    setLunchLoading(false);
+  }, [supabase]);
+
   // Supabase's asynchronous response updates the trip list after the request completes.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadTrips(); }, [loadTrips]);
+  // Supabase's asynchronous response updates lunch periods after the request completes.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadLunchBreaks(); }, [loadLunchBreaks]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -136,6 +163,10 @@ export function DriverDashboard({ driverName }: { driverName: string }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "trips" }, scheduleRefresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "seats" }, scheduleRefresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "driver_lunch_breaks" }, () => {
+        scheduleRefresh();
+        void loadLunchBreaks();
+      })
       .subscribe((status) => {
         const connected = status === "SUBSCRIBED";
         setRealtimeConnected(connected);
@@ -152,7 +183,68 @@ export function DriverDashboard({ driverName }: { driverName: string }) {
       void supabase.removeChannel(channel);
       setRealtimeConnected(false);
     };
-  }, [loadTrips, supabase]);
+  }, [loadLunchBreaks, loadTrips, supabase]);
+
+  async function scheduleLunch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLunchError("");
+    setLunchNotice("");
+    setLunchFormError("");
+    const startsAt = toBogotaTimestamp(lunchValues.startsAt);
+    const endsAt = toBogotaTimestamp(lunchValues.endsAt);
+    if (!startsAt || !endsAt || Date.parse(endsAt) <= Date.parse(startsAt)) {
+      setLunchFormError("La hora de finalización debe ser posterior al inicio.");
+      return;
+    }
+    if (!supabase) {
+      setLunchError("No hay conexión con Supabase. Revisa la configuración de la aplicación.");
+      return;
+    }
+
+    setSavingLunch(true);
+    try {
+      const { error } = await supabase.from("driver_lunch_breaks").insert({
+        starts_at: startsAt,
+        ends_at: endsAt,
+        created_by: driverId,
+      });
+      if (error) {
+        setLunchError(error.message.includes("puestos apartados o confirmados")
+          ? "No puedes fijar el almuerzo en un horario con puestos apartados o reservas confirmadas."
+          : "No pudimos guardar el horario de almuerzo.");
+        return;
+      }
+      setLunchNotice("Horario de almuerzo guardado. Los pasajeros no podrán reservar en ese periodo.");
+      setLunchValues({ startsAt: "", endsAt: "" });
+      await loadLunchBreaks();
+      await loadTrips();
+    } catch {
+      setLunchError("No pudimos guardar el horario de almuerzo. Revisa tu conexión.");
+    } finally {
+      setSavingLunch(false);
+    }
+  }
+
+  async function removeLunch(period: LunchBreak) {
+    if (!supabase || !window.confirm("¿Quitar este horario de almuerzo? Los viajes del periodo volverán a estar disponibles.")) return;
+    setLunchError("");
+    setLunchNotice("");
+    setSavingLunch(true);
+    try {
+      const { error } = await supabase.from("driver_lunch_breaks").delete().eq("id", period.id);
+      if (error) {
+        setLunchError("No pudimos quitar el horario de almuerzo.");
+        return;
+      }
+      setLunchNotice("Horario de almuerzo eliminado.");
+      await loadLunchBreaks();
+      await loadTrips();
+    } catch {
+      setLunchError("No pudimos quitar el horario de almuerzo. Revisa tu conexión.");
+    } finally {
+      setSavingLunch(false);
+    }
+  }
 
   async function updateBoarding(booking: Booking, status: "abordo" | "no_se_presento") {
     if (!supabase) return;
@@ -226,6 +318,32 @@ export function DriverDashboard({ driverName }: { driverName: string }) {
             <i /> {realtimeConnected ? "En tiempo real" : "Actualiza cada 30 s"}
           </span>
         </div>
+        <section className="admin-driver-card">
+          <h2><Coffee size={21} /> Horario de almuerzo</h2>
+          <p>Indica cuándo no estarás disponible para conducir. Los pasajeros no podrán reservar viajes en ese periodo.</p>
+          {lunchNotice && <p className="form-message success" role="status">{lunchNotice}</p>}
+          {lunchError && <p className="form-message error" role="alert">{lunchError}</p>}
+          <form className="maintenance-form" onSubmit={(event) => void scheduleLunch(event)}>
+            <label>Desde<input required type="datetime-local" value={lunchValues.startsAt} onChange={(event) => setLunchValues({ ...lunchValues, startsAt: event.target.value })} /></label>
+            <label>Hasta<input required type="datetime-local" value={lunchValues.endsAt} onChange={(event) => setLunchValues({ ...lunchValues, endsAt: event.target.value })} /></label>
+            <button className="button button-primary" disabled={savingLunch} type="submit">
+              {savingLunch ? <><LoaderCircle className="spin" size={18} /> Guardando...</> : <><Coffee size={18} /> Programar almuerzo</>}
+            </button>
+          </form>
+          {lunchFormError && <p className="field-error" role="alert">{lunchFormError}</p>}
+          <div className="maintenance-list" aria-live="polite">
+            {lunchLoading ? (
+              <div className="loading-card"><LoaderCircle className="spin" size={20} /> Cargando horarios...</div>
+            ) : lunchBreaks.length === 0 ? (
+              <p className="maintenance-empty">No hay horarios de almuerzo programados.</p>
+            ) : lunchBreaks.map((period) => (
+              <article className="maintenance-period" key={period.id}>
+                <div><strong><Coffee size={16} /> {formatLunchPeriod(period.starts_at, period.ends_at)}</strong></div>
+                <button className="button button-secondary" disabled={savingLunch} onClick={() => void removeLunch(period)} type="button">Quitar</button>
+              </article>
+            ))}
+          </div>
+        </section>
         {notice && <p className="form-message success" role="status">{notice}</p>}
         {errorMessage && <p className="form-message error" role="alert"><AlertCircle size={18} /> {errorMessage}</p>}
         {loading ? (
@@ -319,4 +437,13 @@ function formatTripDate(value: string) {
 
 function formatTripTime(value: string) {
   return new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit" }).format(new Date(value));
+}
+
+function formatLunchPeriod(startsAt: string, endsAt: string) {
+  return `${formatTripDate(startsAt)} ${formatTripTime(startsAt)} – ${formatTripDate(endsAt)} ${formatTripTime(endsAt)}`;
+}
+
+function toBogotaTimestamp(value: string) {
+  const timestamp = Date.parse(`${value}:00-05:00`);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }

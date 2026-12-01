@@ -22,7 +22,13 @@ type Trip = {
   estado: string;
   reservas_abren_at: string;
 };
-type MaintenancePeriod = { id: string; starts_at: string; ends_at: string; reason: string };
+type ScheduleBlock = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+  source: "maintenance" | "lunch";
+};
 type Seat = {
   trip_id: string;
   seat_number: number;
@@ -55,7 +61,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   const [destination, setDestination] = useState("");
   const [travelDate, setTravelDate] = useState(() => getBogotaDate());
   const [trips, setTrips] = useState<Trip[]>([]);
-  const [maintenancePeriods, setMaintenancePeriods] = useState<MaintenancePeriod[]>([]);
+  const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlock[]>([]);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [capacity, setCapacity] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -121,7 +127,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   );
   const selectedDestination = routeDestinations.includes(destination) ? destination : routeDestinations[0] ?? "";
   const canSwapRoute = availableRoutes.some((route) => route.origen === selectedDestination && route.destino === selectedOrigin);
-  const boardingPointOptions = boardingPointsByOrigin[selectedOrigin] ?? [];
+  const boardingPointOptions = boardingPointsByOrigin[selectedOrigin] ?? ["Otros"];
   const isOtherBoardingPoint = boardingPoint === "Otros";
   const isKnownBoardingPoint = boardingPointOptions.includes(boardingPoint);
   let selectedBoardingPoint = "";
@@ -226,9 +232,31 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
           : "No pudimos comprobar si la van está en mantenimiento. Inténtalo de nuevo más tarde.");
         return;
       }
-      const maintenanceRows = (maintenanceData ?? []) as MaintenancePeriod[];
-      setMaintenancePeriods(maintenanceRows);
-      const availableTrips = foundTrips.filter((trip) => !maintenanceForTrip(trip, maintenanceRows));
+      const { data: lunchData, error: lunchError } = await supabase
+        .from("driver_lunch_breaks")
+        .select("id,starts_at,ends_at")
+        .lt("starts_at", end.toISOString())
+        .gt("ends_at", start.toISOString())
+        .order("starts_at", { ascending: true })
+        .abortSignal(controller.signal);
+      if (requestId !== tripRequestId.current) return;
+      if (lunchError) {
+        setTrips([]);
+        setLoadError(controller.signal.aborted
+          ? "No pudimos comprobar el horario del conductor a tiempo. Pulsa Actualizar."
+          : "No pudimos comprobar si el conductor está almorzando. Inténtalo de nuevo más tarde.");
+        return;
+      }
+      const blocks: ScheduleBlock[] = [
+        ...((maintenanceData ?? []) as Omit<ScheduleBlock, "source">[]).map((period) => ({ ...period, source: "maintenance" as const })),
+        ...((lunchData ?? []) as Array<Omit<ScheduleBlock, "source" | "reason">>).map((period) => ({
+          ...period,
+          reason: "El conductor estará almorzando.",
+          source: "lunch" as const,
+        })),
+      ];
+      setScheduleBlocks(blocks);
+      const availableTrips = foundTrips.filter((trip) => !scheduleBlockForTrip(trip, blocks));
       setTrips(foundTrips);
       if (availableTrips.length) {
         const { data: seatData, error: seatError } = await supabase
@@ -266,27 +294,43 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
 
   useEffect(() => {
     if (!supabase) return;
+    const client = supabase;
+    function handleScheduleBlock(period: Omit<ScheduleBlock, "source" | "reason"> & Partial<Pick<ScheduleBlock, "reason">>, source: ScheduleBlock["source"], deleted: boolean) {
+      const block: ScheduleBlock = {
+        ...period,
+        reason: period.reason ?? (source === "lunch" ? "El conductor estará almorzando." : ""),
+        source,
+      };
+      if (!deleted && selectedTrip && scheduleBlockForTrip(selectedTrip, [block])) {
+        if (selectedSeat !== null) {
+          void client.rpc("release_my_trip_seat_hold", {
+            p_trip_id: selectedTrip.id,
+            p_seat_number: selectedSeat,
+          }).then(({ error }) => {
+            if (error) setMessage("El horario dejó de estar disponible. Actualiza tus viajes antes de volver a reservar.");
+          });
+        }
+        setSelectedTrip(null);
+        setSelectedSeat(null);
+        setHoldExpiresAt(null);
+        setStep(1);
+        setMessage(source === "lunch"
+          ? "El conductor programó su almuerzo en este horario. Elige otro viaje."
+          : "La van está programada para mantenimiento en este horario. Elige otro viaje.");
+      }
+      void loadTrips();
+    }
+
     const channel = supabase
       .channel("live-seat-availability")
       .on("postgres_changes", { event: "*", schema: "public", table: "seats" }, () => { void loadTrips(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "vehicle_maintenance" }, (payload) => {
-        const period = (payload.eventType === "DELETE" ? payload.old : payload.new) as MaintenancePeriod;
-        if (payload.eventType !== "DELETE" && selectedTrip && maintenanceForTrip(selectedTrip, [period])) {
-          if (selectedSeat !== null) {
-            void supabase.rpc("release_my_trip_seat_hold", {
-              p_trip_id: selectedTrip.id,
-              p_seat_number: selectedSeat,
-            }).then(({ error }) => {
-              if (error) setMessage("La van entrará en mantenimiento. Actualiza tus viajes antes de volver a reservar.");
-            });
-          }
-          setSelectedTrip(null);
-          setSelectedSeat(null);
-          setHoldExpiresAt(null);
-          setStep(1);
-          setMessage("La van está programada para mantenimiento en este horario. Elige otro viaje.");
-        }
-        void loadTrips();
+        const period = (payload.eventType === "DELETE" ? payload.old : payload.new) as Omit<ScheduleBlock, "source" | "reason"> & Partial<Pick<ScheduleBlock, "reason">>;
+        handleScheduleBlock(period, "maintenance", payload.eventType === "DELETE");
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "driver_lunch_breaks" }, (payload) => {
+        const period = (payload.eventType === "DELETE" ? payload.old : payload.new) as Omit<ScheduleBlock, "source" | "reason">;
+        handleScheduleBlock(period, "lunch", payload.eventType === "DELETE");
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "trips" }, (payload) => {
         void loadTrips();
@@ -778,11 +822,11 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                   <div><h3>Horarios disponibles</h3><span>{formatLongDate(travelDate)}</span></div>
                   <button className="icon-text-button" onClick={() => void loadTrips()} type="button" aria-label="Actualizar horarios"><RefreshCw size={17} /> Actualizar</button>
                 </div>
-                {maintenancePeriods.length > 0 && (
+                {scheduleBlocks.length > 0 && (
                   <div className="maintenance-notice" role="status">
                     <BusFront size={21} />
                     <div>
-                      <strong>La van está programada para mantenimiento</strong>
+                      <strong>{scheduleBlocks.some((block) => block.source === "lunch") ? "Hay horarios de almuerzo del conductor" : "La van está programada para mantenimiento"}</strong>
                       <span>Los viajes que coincidan con estos horarios no se pueden reservar.</span>
                     </div>
                   </div>
@@ -806,18 +850,18 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                 ) : (
                   <div className="trip-list">
                     {trips.map((trip) => {
-                      const maintenance = maintenanceForTrip(trip, maintenancePeriods);
+                      const unavailable = scheduleBlockForTrip(trip, scheduleBlocks);
                       const available = freeSeats(trip.id);
                       const isSelected = selectedTrip?.id === trip.id;
                       const openingTime = Date.parse(trip.reservas_abren_at);
                       return (
-                        <button aria-pressed={isSelected} className={`trip-option ${isSelected ? "selected" : ""}`} disabled={Boolean(maintenance)} key={trip.id} onClick={() => void chooseTrip(trip)} type="button">
+                        <button aria-pressed={isSelected} className={`trip-option ${isSelected ? "selected" : ""}`} disabled={Boolean(unavailable)} key={trip.id} onClick={() => void chooseTrip(trip)} type="button">
                           <span className="trip-time">{formatTime(trip.fecha_salida)}</span>
                           <span className="trip-route"><b>{trip.origen}</b><span>→</span><b>{trip.destino}</b></span>
                           <span className="trip-availability">
-                            {maintenance ? "Van en mantenimiento" : available > 0 ? `${available} ${available === 1 ? "puesto libre" : "puestos libres"}` : "Lleno"}
+                            {unavailable ? unavailable.source === "lunch" ? "Conductor almorzando" : "Van en mantenimiento" : available > 0 ? `${available} ${available === 1 ? "puesto libre" : "puestos libres"}` : "Lleno"}
                             {openingTime > now && <small>Reservas desde {formatTime(trip.reservas_abren_at)}</small>}
-                            {maintenance && <small>{maintenance.reason || "No disponible durante este horario."}</small>}
+                            {unavailable && <small>{unavailable.reason || "No disponible durante este horario."}</small>}
                           </span>
                           {trip.precio !== null && <span className="trip-price">{formatMoney(Number(trip.precio))}</span>}
                           <ArrowRight className="trip-arrow" size={18} />
@@ -1082,7 +1126,7 @@ function formatMoney(value: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(value);
 }
 
-function maintenanceForTrip(trip: Trip, periods: MaintenancePeriod[]) {
+function scheduleBlockForTrip(trip: Trip, periods: ScheduleBlock[]) {
   const departure = Date.parse(trip.fecha_salida);
   return periods.find((period) => departure >= Date.parse(period.starts_at) && departure < Date.parse(period.ends_at)) ?? null;
 }

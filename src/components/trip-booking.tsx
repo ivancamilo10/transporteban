@@ -217,6 +217,14 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
         return;
       }
       const foundTrips = (data ?? []) as Trip[];
+      if (travelDate === getBogotaDate() && foundTrips.length === 0) {
+        setTrips([]);
+        setSeats([]);
+        setScheduleBlocks([]);
+        setTravelDate(getBogotaDate(1));
+        setMessage("Ya pasaron las salidas de hoy. Te mostramos los horarios de mañana para que puedas reservar.");
+        return;
+      }
       const { data: maintenanceData, error: maintenanceError } = await supabase
         .from("vehicle_maintenance")
         .select("id,starts_at,ends_at,reason")
@@ -1062,7 +1070,7 @@ function SeatMap({
   );
 }
 
-function getBogotaDate() {
+function getBogotaDate(daysFromToday = 0) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Bogota",
     year: "numeric",
@@ -1070,7 +1078,8 @@ function getBogotaDate() {
     day: "2-digit",
   }).formatToParts(new Date());
   const part = (type: string) => parts.find((value) => value.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  const date = new Date(Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day")) + daysFromToday));
+  return date.toISOString().slice(0, 10);
 }
 
 function getNextWeekdayDate(targetDay: 6 | 7) {

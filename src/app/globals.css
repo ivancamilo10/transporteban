@@ -148,6 +148,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .trip-list { display: grid; gap: 10px; }
 .trip-option { min-height: 78px; padding: 12px 14px; display: grid; grid-template-columns: max-content minmax(0,1fr) auto 20px; align-items: center; gap: 8px 10px; border: 1px solid #e2eaf5; border-radius: 16px; text-align: left; background: #fff; color: inherit; box-shadow: 0 2px 5px #0b2e6f08; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
 .trip-option:hover, .trip-option.selected { border-color: #83a9e8; background: #f7faff; box-shadow: 0 5px 16px #1558d610; }
+.trip-option:disabled { border-color: #f0d7a4; background: #fffbf2; color: #80621f; cursor: not-allowed; box-shadow: none; }
 .trip-option.selected { border-color: #57b879; background: #eaf8ef; box-shadow: inset 0 0 0 1px #57b879, 0 5px 16px #16803a18; }
 .trip-option.selected .trip-time, .trip-option.selected .trip-route { color: #176b36; }
 .seat-picker { scroll-margin-block: 16px 96px; }
@@ -333,6 +334,20 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .admin-driver-card h2, .admin-users-section h2 { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--brand-dark); font-size: 20px; }
 .admin-driver-card h2 svg { color: var(--brand); }
 .admin-driver-card > p { margin: 9px 0 17px; color: #5b708b; line-height: 1.5; }
+.maintenance-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.maintenance-form label { display: grid; min-width: 0; gap: 7px; color: var(--brand-dark); font-weight: 700; }
+.maintenance-form input { width: 100%; min-width: 0; min-height: 48px; padding: 0 11px; border: 1px solid #d5e0ee; border-radius: 12px; background: #fff; color: #172f4e; font: inherit; font-size: 16px; }
+.maintenance-form button, .maintenance-reason { grid-column: 1 / -1; }
+.maintenance-list { display: grid; gap: 10px; margin-top: 16px; }
+.maintenance-empty { margin: 0; color: #647995; }
+.maintenance-period { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px; border: 1px solid #e6d6aa; border-radius: 14px; background: #fffbf2; }
+.maintenance-period > div { min-width: 0; display: grid; gap: 5px; }
+.maintenance-period strong { display: flex; align-items: center; gap: 7px; color: #75530b; }
+.maintenance-period span { color: #647995; }
+.maintenance-notice { display: flex; align-items: flex-start; gap: 11px; margin: 12px 0; padding: 14px; border: 1px solid #edd89f; border-radius: 14px; background: #fffbf2; color: #75530b; }
+.maintenance-notice > svg { flex: 0 0 auto; margin-top: 1px; }
+.maintenance-notice > div { display: grid; gap: 4px; }
+.maintenance-notice span { color: #705f3b; line-height: 1.45; }
 .admin-driver-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .admin-driver-form label { display: grid; align-content: start; gap: 7px; color: var(--brand-dark); font-weight: 700; }
 .admin-driver-form button { grid-column: 1 / -1; }
@@ -371,6 +386,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .driver-pagination > div > * { flex: 1; }
   .admin-driver-form { grid-template-columns: 1fr; }
   .admin-driver-form button { grid-column: auto; }
+  .maintenance-form { grid-template-columns: minmax(0, 1fr); }
+  .maintenance-form button, .maintenance-reason { grid-column: auto; }
+  .maintenance-period { align-items: stretch; flex-direction: column; }
   .admin-user-card { grid-template-columns: 44px minmax(0, 1fr); align-items: flex-start; }
   .admin-user-actions { grid-column: 2; width: 100%; }
   .admin-user-actions .button { flex: 1; justify-content: center; }

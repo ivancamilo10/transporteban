@@ -22,6 +22,13 @@ type Trip = {
   estado: string;
   reservas_abren_at: string;
 };
+type ScheduleBlock = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+  source: "maintenance" | "lunch";
+};
 type Seat = {
   trip_id: string;
   seat_number: number;
@@ -54,6 +61,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   const [destination, setDestination] = useState("");
   const [travelDate, setTravelDate] = useState(() => getBogotaDate());
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlock[]>([]);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [capacity, setCapacity] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -71,7 +79,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   const [loading, setLoading] = useState(isSupabaseConfigured());
   const [saving, setSaving] = useState(false);
   const [quickReserving, setQuickReserving] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState(
@@ -119,7 +127,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   );
   const selectedDestination = routeDestinations.includes(destination) ? destination : routeDestinations[0] ?? "";
   const canSwapRoute = availableRoutes.some((route) => route.origen === selectedDestination && route.destino === selectedOrigin);
-  const boardingPointOptions = boardingPointsByOrigin[selectedOrigin] ?? [];
+  const boardingPointOptions = boardingPointsByOrigin[selectedOrigin] ?? ["Otros"];
   const isOtherBoardingPoint = boardingPoint === "Otros";
   const isKnownBoardingPoint = boardingPointOptions.includes(boardingPoint);
   let selectedBoardingPoint = "";
@@ -209,12 +217,60 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
         return;
       }
       const foundTrips = (data ?? []) as Trip[];
+      if (travelDate === getBogotaDate() && foundTrips.length === 0) {
+        setTrips([]);
+        setSeats([]);
+        setScheduleBlocks([]);
+        setTravelDate(getBogotaDate(1));
+        setMessage("Ya pasaron las salidas de hoy. Te mostramos los horarios de mañana para que puedas reservar.");
+        return;
+      }
+      const { data: maintenanceData, error: maintenanceError } = await supabase
+        .from("vehicle_maintenance")
+        .select("id,starts_at,ends_at,reason")
+        .lt("starts_at", end.toISOString())
+        .gt("ends_at", start.toISOString())
+        .order("starts_at", { ascending: true })
+        .abortSignal(controller.signal);
+      if (requestId !== tripRequestId.current) return;
+      if (maintenanceError) {
+        setTrips([]);
+        setLoadError(controller.signal.aborted
+          ? "No pudimos comprobar el mantenimiento de la van a tiempo. Pulsa Actualizar."
+          : "No pudimos comprobar si la van está en mantenimiento. Inténtalo de nuevo más tarde.");
+        return;
+      }
+      const { data: lunchData, error: lunchError } = await supabase
+        .from("driver_lunch_breaks")
+        .select("id,starts_at,ends_at")
+        .lt("starts_at", end.toISOString())
+        .gt("ends_at", start.toISOString())
+        .order("starts_at", { ascending: true })
+        .abortSignal(controller.signal);
+      if (requestId !== tripRequestId.current) return;
+      if (lunchError) {
+        setTrips([]);
+        setLoadError(controller.signal.aborted
+          ? "No pudimos comprobar el horario del conductor a tiempo. Pulsa Actualizar."
+          : "No pudimos comprobar si el conductor está almorzando. Inténtalo de nuevo más tarde.");
+        return;
+      }
+      const blocks: ScheduleBlock[] = [
+        ...((maintenanceData ?? []) as Omit<ScheduleBlock, "source">[]).map((period) => ({ ...period, source: "maintenance" as const })),
+        ...((lunchData ?? []) as Array<Omit<ScheduleBlock, "source" | "reason">>).map((period) => ({
+          ...period,
+          reason: "El conductor estará almorzando.",
+          source: "lunch" as const,
+        })),
+      ];
+      setScheduleBlocks(blocks);
+      const availableTrips = foundTrips.filter((trip) => !scheduleBlockForTrip(trip, blocks));
       setTrips(foundTrips);
-      if (foundTrips.length) {
+      if (availableTrips.length) {
         const { data: seatData, error: seatError } = await supabase
           .from("seats")
           .select("trip_id,seat_number,estado,hold_expires_at")
-          .in("trip_id", foundTrips.map((trip) => trip.id))
+          .in("trip_id", availableTrips.map((trip) => trip.id))
           .abortSignal(controller.signal);
         if (requestId !== tripRequestId.current) return;
         if (seatError) {
@@ -246,9 +302,44 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
 
   useEffect(() => {
     if (!supabase) return;
+    const client = supabase;
+    function handleScheduleBlock(period: Omit<ScheduleBlock, "source" | "reason"> & Partial<Pick<ScheduleBlock, "reason">>, source: ScheduleBlock["source"], deleted: boolean) {
+      const block: ScheduleBlock = {
+        ...period,
+        reason: period.reason ?? (source === "lunch" ? "El conductor estará almorzando." : ""),
+        source,
+      };
+      if (!deleted && selectedTrip && scheduleBlockForTrip(selectedTrip, [block])) {
+        if (selectedSeat !== null) {
+          void client.rpc("release_my_trip_seat_hold", {
+            p_trip_id: selectedTrip.id,
+            p_seat_number: selectedSeat,
+          }).then(({ error }) => {
+            if (error) setMessage("El horario dejó de estar disponible. Actualiza tus viajes antes de volver a reservar.");
+          });
+        }
+        setSelectedTrip(null);
+        setSelectedSeat(null);
+        setHoldExpiresAt(null);
+        setStep(1);
+        setMessage(source === "lunch"
+          ? "El conductor programó su almuerzo en este horario. Elige otro viaje."
+          : "La van está programada para mantenimiento en este horario. Elige otro viaje.");
+      }
+      void loadTrips();
+    }
+
     const channel = supabase
       .channel("live-seat-availability")
       .on("postgres_changes", { event: "*", schema: "public", table: "seats" }, () => { void loadTrips(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "vehicle_maintenance" }, (payload) => {
+        const period = (payload.eventType === "DELETE" ? payload.old : payload.new) as Omit<ScheduleBlock, "source" | "reason"> & Partial<Pick<ScheduleBlock, "reason">>;
+        handleScheduleBlock(period, "maintenance", payload.eventType === "DELETE");
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "driver_lunch_breaks" }, (payload) => {
+        const period = (payload.eventType === "DELETE" ? payload.old : payload.new) as Omit<ScheduleBlock, "source" | "reason">;
+        handleScheduleBlock(period, "lunch", payload.eventType === "DELETE");
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "trips" }, (payload) => {
         void loadTrips();
         const updatedTrip = payload.new as { id?: string; estado?: string };
@@ -263,7 +354,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [loadTrips, selectedTrip, supabase]);
+  }, [loadTrips, selectedSeat, selectedTrip, supabase]);
 
   useEffect(() => {
     if (!selectedTrip || !supabase) return;
@@ -503,7 +594,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
       setMessage(`Los puestos se habilitan ${formatDateTime(selectedTrip.reservas_abren_at)}.`);
       return;
     }
-    if (seat.estado !== "libre" && !isExpiredHold(seat, Date.now()) && seat.seat_number !== selectedSeat) {
+    if (seat.estado !== "libre" && !isExpiredHold(seat, now) && seat.seat_number !== selectedSeat) {
       setMessage("Este puesto ya fue tomado. Elige otro.");
       return;
     }
@@ -533,7 +624,6 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
         const hold = data as { hold_expires_at: string };
         setSelectedSeat(seat.seat_number);
         setHoldExpiresAt(hold.hold_expires_at);
-        setNow(Date.now());
       }
     } catch {
       setMessage(controller.signal.aborted
@@ -740,6 +830,15 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                   <div><h3>Horarios disponibles</h3><span>{formatLongDate(travelDate)}</span></div>
                   <button className="icon-text-button" onClick={() => void loadTrips()} type="button" aria-label="Actualizar horarios"><RefreshCw size={17} /> Actualizar</button>
                 </div>
+                {scheduleBlocks.length > 0 && (
+                  <div className="maintenance-notice" role="status">
+                    <BusFront size={21} />
+                    <div>
+                      <strong>{scheduleBlocks.some((block) => block.source === "lunch") ? "Hay horarios de almuerzo del conductor" : "La van está programada para mantenimiento"}</strong>
+                      <span>Los viajes que coincidan con estos horarios no se pueden reservar.</span>
+                    </div>
+                  </div>
+                )}
                 {favoriteJourney && (
                   <button className="favorite-journey-button" disabled={quickReserving} onClick={() => void quickReserveFavorite()} type="button">
                     {quickReserving ? <LoaderCircle className="spin" size={19} /> : <Check size={19} />}
@@ -759,16 +858,18 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                 ) : (
                   <div className="trip-list">
                     {trips.map((trip) => {
+                      const unavailable = scheduleBlockForTrip(trip, scheduleBlocks);
                       const available = freeSeats(trip.id);
                       const isSelected = selectedTrip?.id === trip.id;
                       const openingTime = Date.parse(trip.reservas_abren_at);
                       return (
-                        <button aria-pressed={isSelected} className={`trip-option ${isSelected ? "selected" : ""}`} key={trip.id} onClick={() => void chooseTrip(trip)} type="button">
+                        <button aria-pressed={isSelected} className={`trip-option ${isSelected ? "selected" : ""}`} disabled={Boolean(unavailable)} key={trip.id} onClick={() => void chooseTrip(trip)} type="button">
                           <span className="trip-time">{formatTime(trip.fecha_salida)}</span>
                           <span className="trip-route"><b>{trip.origen}</b><span>→</span><b>{trip.destino}</b></span>
                           <span className="trip-availability">
-                            {available > 0 ? `${available} ${available === 1 ? "puesto libre" : "puestos libres"}` : "Lleno"}
+                            {unavailable ? unavailable.source === "lunch" ? "Conductor almorzando" : "Van en mantenimiento" : available > 0 ? `${available} ${available === 1 ? "puesto libre" : "puestos libres"}` : "Lleno"}
                             {openingTime > now && <small>Reservas desde {formatTime(trip.reservas_abren_at)}</small>}
+                            {unavailable && <small>{unavailable.reason || "No disponible durante este horario."}</small>}
                           </span>
                           {trip.precio !== null && <span className="trip-price">{formatMoney(Number(trip.precio))}</span>}
                           <ArrowRight className="trip-arrow" size={18} />
@@ -969,7 +1070,7 @@ function SeatMap({
   );
 }
 
-function getBogotaDate() {
+function getBogotaDate(daysFromToday = 0) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Bogota",
     year: "numeric",
@@ -977,7 +1078,8 @@ function getBogotaDate() {
     day: "2-digit",
   }).formatToParts(new Date());
   const part = (type: string) => parts.find((value) => value.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  const date = new Date(Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day")) + daysFromToday));
+  return date.toISOString().slice(0, 10);
 }
 
 function getNextWeekdayDate(targetDay: 6 | 7) {
@@ -1033,6 +1135,11 @@ function formatMoney(value: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(value);
 }
 
+function scheduleBlockForTrip(trip: Trip, periods: ScheduleBlock[]) {
+  const departure = Date.parse(trip.fecha_salida);
+  return periods.find((period) => departure >= Date.parse(period.starts_at) && departure < Date.parse(period.ends_at)) ?? null;
+}
+
 function normalizeColombianPhone(value: string) {
   const digits = value.replace(/\D/g, "");
   return digits.startsWith("57") ? digits : `57${digits}`;
@@ -1051,6 +1158,7 @@ function isExpiredHold(seat: Seat, timestamp: number) {
 }
 
 function friendlyBookingError(error: string) {
+  if (/mantenimiento/i.test(error)) return "La van está en mantenimiento durante este horario. Elige otro viaje.";
   if (/ya fue tomado|no está disponible/i.test(error)) return "Ese puesto ya fue tomado. Actualizamos los lugares; elige otro disponible.";
   if (/venció|tiempo/i.test(error)) return "Se venció el tiempo para guardar el puesto. Elige uno disponible nuevamente.";
   if (/todavía no están disponibles/i.test(error)) return "Todavía no se pueden elegir puestos para este viaje.";

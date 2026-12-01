@@ -21,6 +21,9 @@ Aplicación mobile-first para administrar los viajes de una van en la ruta Isabe
    - `202611250007_weekend_sightseeing_routes.sql`
    - `202611250008_weekend_advance_booking.sql`
    - `202611260001_phone_login.sql`
+   - `202611300001_vehicle_capacity_six_seats.sql`
+   - `202611300002_vehicle_maintenance_schedule.sql`
+   - `202611300003_driver_lunch_and_baranoa_routes.sql`
 3. En **Project Settings → API**, copia la URL del proyecto y la clave `anon` pública.
 4. En **Authentication → URL Configuration**, configura la URL local `http://localhost:3000` y, al desplegar, agrega también el dominio de Vercel a Site URL y Redirect URLs.
 5. El registro confirma la cuenta en el servidor y abre la sesión automáticamente; no requiere desactivar la verificación de correo en Supabase.
@@ -30,6 +33,10 @@ La primera migración crea perfiles, configuración, vehículo y plantillas; act
 La segunda migración crea viajes, puestos y reservas; instala funciones transaccionales para tomar, confirmar y cancelar un puesto; publica cambios de puestos y viajes en Supabase Realtime; y genera los viajes de los próximos siete días. También configura `pg_cron` para renovar los viajes cada día y liberar puestos temporales vencidos cada minuto.
 
 La migración `202611260001_phone_login.sql` agrega una función privada para que el servidor busque las cuentas por teléfono sin exponer los correos. Si usas `setup.sql`, ya queda incluida; si usas migraciones, ejecútala después de las anteriores.
+
+La migración `202611300002_vehicle_maintenance_schedule.sql` agrega horarios de mantenimiento configurables desde `/admin`, con hora de inicio y duración estimada en minutos. Los pasajeros ven un aviso en las fechas afectadas, no pueden seleccionar esos viajes y la base de datos bloquea también cualquier intento de apartar o confirmar un puesto durante el mantenimiento.
+
+La migración `202611300003_driver_lunch_and_baranoa_routes.sql` permite al conductor programar sus descansos de almuerzo; los pasajeros no pueden reservar salidas que coincidan y la base de datos evita fijarlos sobre reservas existentes. También crea viajes de lunes a viernes de Isabel López a Baranoa, Atlántico, a las 5:00, 6:00 y 7:00 p. m., con regresos a las 5:30, 6:30 y 7:30 p. m. para dar tiempo al recorrido.
 
 La tercera migración agrega el rol administrador, permisos para que el conductor vea únicamente a pasajeros con reserva activa, y la acción segura para marcar el abordaje y liberar puestos si alguien no se presenta. Publica también los perfiles para actualizar el panel administrativo en tiempo real.
 

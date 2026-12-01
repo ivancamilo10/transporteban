@@ -62,6 +62,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   const [travelDate, setTravelDate] = useState(() => getBogotaDate());
   const [trips, setTrips] = useState<Trip[]>([]);
   const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlock[]>([]);
+  const [currentDayMaintenance, setCurrentDayMaintenance] = useState<ScheduleBlock[]>([]);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [capacity, setCapacity] = useState(0);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -130,6 +131,9 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
   const boardingPointOptions = boardingPointsByOrigin[selectedOrigin] ?? ["Otros"];
   const isOtherBoardingPoint = boardingPoint === "Otros";
   const isKnownBoardingPoint = boardingPointOptions.includes(boardingPoint);
+  const currentDayMaintenanceBlocks = currentDayMaintenance.filter((period) => Date.parse(period.ends_at) > now);
+  const visibleScheduleBlocks = scheduleBlocks.filter((period) => Date.parse(period.ends_at) > now);
+  const maintenanceInProgress = currentDayMaintenanceBlocks.some((period) => Date.parse(period.starts_at) <= now);
   let selectedBoardingPoint = "";
   if (isOtherBoardingPoint) selectedBoardingPoint = otherBoardingPoint.trim().toLocaleUpperCase("es-CO");
   else if (isKnownBoardingPoint) selectedBoardingPoint = boardingPoint.toLocaleUpperCase("es-CO");
@@ -217,14 +221,6 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
         return;
       }
       const foundTrips = (data ?? []) as Trip[];
-      if (travelDate === getBogotaDate() && foundTrips.length === 0) {
-        setTrips([]);
-        setSeats([]);
-        setScheduleBlocks([]);
-        setTravelDate(getBogotaDate(1));
-        setMessage("Ya pasaron las salidas de hoy. Te mostramos los horarios de mañana para que puedas reservar.");
-        return;
-      }
       const { data: maintenanceData, error: maintenanceError } = await supabase
         .from("vehicle_maintenance")
         .select("id,starts_at,ends_at,reason")
@@ -255,15 +251,52 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
           : "No pudimos comprobar si el conductor está almorzando. Inténtalo de nuevo más tarde.");
         return;
       }
+      const today = getBogotaDate();
+      let currentDayPeriods = ((maintenanceData ?? []) as Omit<ScheduleBlock, "source">[])
+        .filter((period) => Date.parse(period.ends_at) > Date.now());
+      if (travelDate !== today) {
+        const todayEnd = new Date(`${getBogotaDate(1)}T00:00:00-05:00`);
+        const { data: todayMaintenanceData, error: todayMaintenanceError } = await supabase
+          .from("vehicle_maintenance")
+          .select("id,starts_at,ends_at,reason")
+          .lt("starts_at", todayEnd.toISOString())
+          .gt("ends_at", new Date().toISOString())
+          .order("starts_at", { ascending: true })
+          .abortSignal(controller.signal);
+        if (requestId !== tripRequestId.current) return;
+        if (todayMaintenanceError) {
+          setTrips([]);
+          setLoadError(controller.signal.aborted
+            ? "No pudimos comprobar el mantenimiento actual a tiempo. Pulsa Actualizar."
+            : "No pudimos comprobar si la van está en mantenimiento hoy. Inténtalo de nuevo.");
+          return;
+        }
+        currentDayPeriods = (todayMaintenanceData ?? []) as Omit<ScheduleBlock, "source">[];
+      }
+      setCurrentDayMaintenance(currentDayPeriods.map((period) => ({
+        ...period,
+        source: "maintenance",
+      })));
       const blocks: ScheduleBlock[] = [
-        ...((maintenanceData ?? []) as Omit<ScheduleBlock, "source">[]).map((period) => ({ ...period, source: "maintenance" as const })),
-        ...((lunchData ?? []) as Array<Omit<ScheduleBlock, "source" | "reason">>).map((period) => ({
+        ...((maintenanceData ?? []) as Omit<ScheduleBlock, "source">[])
+          .filter((period) => Date.parse(period.ends_at) > Date.now())
+          .map((period) => ({ ...period, source: "maintenance" as const })),
+        ...((lunchData ?? []) as Array<Omit<ScheduleBlock, "source" | "reason">>)
+          .filter((period) => Date.parse(period.ends_at) > Date.now())
+          .map((period) => ({
           ...period,
           reason: "El conductor estará almorzando.",
           source: "lunch" as const,
         })),
       ];
       setScheduleBlocks(blocks);
+      if (travelDate === today && foundTrips.length === 0) {
+        setTrips([]);
+        setSeats([]);
+        setTravelDate(getBogotaDate(1));
+        setMessage("Ya pasaron las salidas de hoy. Te mostramos los horarios de mañana para que puedas reservar.");
+        return;
+      }
       const availableTrips = foundTrips.filter((trip) => !scheduleBlockForTrip(trip, blocks));
       setTrips(foundTrips);
       if (availableTrips.length) {
@@ -830,12 +863,22 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                   <div><h3>Horarios disponibles</h3><span>{formatLongDate(travelDate)}</span></div>
                   <button className="icon-text-button" onClick={() => void loadTrips()} type="button" aria-label="Actualizar horarios"><RefreshCw size={17} /> Actualizar</button>
                 </div>
-                {scheduleBlocks.length > 0 && (
+                {(visibleScheduleBlocks.length > 0 || currentDayMaintenanceBlocks.length > 0) && (
                   <div className="maintenance-notice" role="status">
                     <BusFront size={21} />
                     <div>
-                      <strong>{scheduleBlocks.some((block) => block.source === "lunch") ? "Hay horarios de almuerzo del conductor" : "La van está programada para mantenimiento"}</strong>
-                      <span>Los viajes que coincidan con estos horarios no se pueden reservar.</span>
+                      <strong>{maintenanceInProgress
+                        ? "La van está en mantenimiento ahora"
+                        : currentDayMaintenanceBlocks.length > 0
+                          ? "Hay mantenimiento programado para hoy"
+                          : visibleScheduleBlocks.some((block) => block.source === "lunch")
+                            ? "Hay horarios de almuerzo del conductor"
+                            : "La van está programada para mantenimiento"}</strong>
+                      <span>{maintenanceInProgress
+                        ? currentDayMaintenanceBlocks.find((period) => Date.parse(period.starts_at) <= now)?.reason || "Los viajes afectados no están disponibles."
+                        : currentDayMaintenanceBlocks.length > 0
+                          ? currentDayMaintenanceBlocks.find((period) => period.reason)?.reason || "La van no estará disponible durante el periodo indicado."
+                          : "Los viajes que coincidan con estos horarios no se pueden reservar."}</span>
                     </div>
                   </div>
                 )}

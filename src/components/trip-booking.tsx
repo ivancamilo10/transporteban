@@ -909,7 +909,7 @@ export function TripBooking({ passenger }: { passenger: Passenger }) {
                         <button aria-pressed={isSelected} className={`trip-option ${isSelected ? "selected" : ""}`} disabled={Boolean(unavailable)} key={trip.id} onClick={() => void chooseTrip(trip)} type="button">
                           <span className="trip-time">{formatTime(trip.fecha_salida)}</span>
                           <span className="trip-route"><b>{trip.origen}</b><span>→</span><b>{trip.destino}</b></span>
-                          <span className="trip-availability">
+                          <span className={`trip-availability${unavailable ? " is-blocked" : available <= 0 ? " is-full" : available <= 2 ? " is-low" : ""}`}>
                             {unavailable ? unavailable.source === "lunch" ? "Conductor almorzando" : "Van en mantenimiento" : available > 0 ? `${available} ${available === 1 ? "puesto libre" : "puestos libres"}` : "Lleno"}
                             {openingTime > now && <small>Reservas desde {formatTime(trip.reservas_abren_at)}</small>}
                             {unavailable && <small>{unavailable.reason || "No disponible durante este horario."}</small>}
